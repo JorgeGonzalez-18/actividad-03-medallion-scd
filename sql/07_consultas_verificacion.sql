@@ -192,6 +192,77 @@ GROUP BY Estado;
 GO
 
 /* =====================================================================
+   SECCIÓN 1 - VERIFICACIÓN BRONZE
+   Responsable: Douglas (Bronze)
+
+   Verifica que bronze.ClienteRaw conserva los datos crudos como texto,
+   cuadra con etl.LoteCarga y nunca sobrescribe lotes anteriores.
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   1.1 Conteo de filas por lote en Bronze vs control etl.LoteCarga
+   --------------------------------------------------------------------- */
+SELECT  l.LoteCargaId,
+        l.NombreArchivo,
+        l.Estado,
+        l.FilasBronze                       AS FilasControlLote,
+        COUNT(r.ClienteRawId)               AS FilasEnClienteRaw,
+        MIN(r.ClienteRawId)                 AS PrimerClienteRawId,
+        MAX(r.ClienteRawId)                 AS UltimoClienteRawId,
+        MIN(r.FechaIngesta)                 AS PrimeraIngesta,
+        MAX(r.FechaIngesta)                 AS UltimaIngesta
+FROM    etl.LoteCarga     AS l
+LEFT JOIN bronze.ClienteRaw AS r ON r.LoteCargaId = l.LoteCargaId
+GROUP BY l.LoteCargaId, l.NombreArchivo, l.Estado, l.FilasBronze
+ORDER BY l.LoteCargaId;
+
+/* ---------------------------------------------------------------------
+   1.2 Datos crudos del Lote 1 (carga inicial) tal como llegaron del CSV
+   Demuestra que 1006 conserva espacios/mayúsculas y 1010 su correo malo
+   --------------------------------------------------------------------- */
+SELECT  ClienteRawId,
+        LoteCargaId,
+        ArchivoOrigen,
+        FechaIngesta,
+        id_cliente,
+        nombre,
+        correo,
+        ciudad,
+        segmento,
+        fecha_registro,
+        fecha_actualizacion
+FROM    bronze.ClienteRaw
+WHERE   LoteCargaId = 1
+ORDER BY ClienteRawId;
+
+/* ---------------------------------------------------------------------
+   1.3 Prueba de no sobrescritura (append-only) entre Lote 1 y posteriores
+   Compara clientes que cambiaron (1001, 1002, 1003, 1004, 1005, 1010):
+   el lote 1 conserva intactos sus valores originales junto a los nuevos
+   --------------------------------------------------------------------- */
+SELECT  id_cliente,
+        LoteCargaId,
+        ClienteRawId,
+        ArchivoOrigen,
+        FechaIngesta,
+        nombre,
+        correo,
+        ciudad,
+        segmento,
+        fecha_registro,
+        fecha_actualizacion
+FROM    bronze.ClienteRaw
+WHERE   LTRIM(RTRIM(id_cliente)) IN (N'1001', N'1002', N'1003', N'1004', N'1005', N'1010')
+ORDER BY LTRIM(RTRIM(id_cliente)), LoteCargaId, ClienteRawId;
+
+/* ---------------------------------------------------------------------
+   1.4 Contraste Landing (solo último archivo) vs Raw (histórico completo)
+   --------------------------------------------------------------------- */
+SELECT  N'bronze.ClienteLanding' AS Tabla, COUNT(*) AS TotalFilas FROM bronze.ClienteLanding
+UNION ALL
+SELECT  N'bronze.ClienteRaw'     AS Tabla, COUNT(*) AS TotalFilas FROM bronze.ClienteRaw;
+
+/* =====================================================================
    SECCIÓN 4 - VERIFICACIÓN SCD3, SCD4 Y SCD6
    Responsable: Integrante 5
    ===================================================================== */
