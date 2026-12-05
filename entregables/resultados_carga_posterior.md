@@ -12,9 +12,45 @@ EXEC etl.usp_EjecutarLote @RutaArchivo = N'<ruta>\data\source\clientes_lote_post
 
 ## Rechazos en Silver (Integrante 3)
 
-_Pendiente — agregar aquí el detalle de `stage.ClienteRechazado` para el Lote 2
-(clientes `1013` duplicado, `1014` fecha imposible, `1015` sin nombre, `ABC` id
-no numérico) con sus capturas correspondientes._
+### 1. Cuadre físico entre tablas por lote (`Bronze = Stage + Rechazados`)
+
+Al ejecutar `stage.usp_TransformarLote` sobre la carga inicial (Lote 1), la carga posterior (Lote 2) y el reproceso (Lote 3), la consulta `2.1` de `sql/07_consultas_verificacion.sql` confirmó el cuadre exacto en los tres lotes:
+
+| `LoteCargaId` | `NombreArchivo` | `Estado` | `RealBronze` | `RealStage` | `RealRechazados` | `VerificacionTablas` |
+|---:|---|---|---:|---:|---:|---|
+| 1 | `clientes_lote_inicial.csv` | `COMPLETADO` | 7 | 6 | 1 | `CUADRA` |
+| 2 | `clientes_lote_posterior.csv` | `COMPLETADO` | 14 | 10 | 4 | `CUADRA` |
+| 3 | `clientes_lote_posterior.csv` | `COMPLETADO` | 14 | 10 | 4 | `CUADRA` |
+
+![Cuadre físico de tablas en Silver](evidencias/02_silver_cuadre_tablas.png)
+
+### 2. Detalle real de registros rechazados (`stage.ClienteRechazado`)
+
+Todos los registros inválidos quedaron almacenados en `stage.ClienteRechazado` con sus valores crudos originales y trazabilidad hacia `bronze.ClienteRaw` (`ClienteRawId`), sin abortar la carga gracias al tipado con `TRY_CONVERT` y la acumulación de motivos con `CONCAT_WS`:
+
+| `LoteCargaId` | `ClienteRechazadoId` | `ClienteRawId` | `id_cliente` | Dato que provocó el rechazo | `MotivoRechazo` |
+|---:|---:|---:|---|---|---|
+| 1 | 1 | 7 | `1010` | `correo = 'elena.silva-sin-arroba'` | `correo con formato inválido` |
+| 2 | 2 | 17 | `1013` | `fecha_actualizacion = '2026-12-01 08:00:00'` (`BASICO`) | `id_cliente duplicado en el mismo lote; se conserva el registro más reciente` |
+| 2 | 3 | 19 | `ABC` | `id_cliente = 'ABC'` | `id_cliente debe ser un entero positivo` |
+| 2 | 4 | 20 | `1014` | `fecha_registro = '2026-02-30'` | `fecha_registro inválida` |
+| 2 | 5 | 21 | `1015` | `nombre = ''` (normalizado a `NULL`) | `nombre requerido` |
+
+*(En el Lote 3 de reproceso se registran los mismos 4 rechazos asociados a los `ClienteRawId` `31`, `33`, `34` y `35`, preservando el historial por lote).*
+
+![Detalle de registros rechazados en Silver](evidencias/02_silver_rechazados_detalle.png)
+
+### 3. Casos especiales de calidad demostrados
+
+- **Resolución de duplicados en el mismo archivo (`1013`):** En `clientes_lote_posterior.csv` llegaron dos filas válidas para `1013`. `ROW_NUMBER()` ordenando por `FechaActualizacion DESC` aceptó `ClienteRawId = 18` (`2026-12-01 10:30:00`, `ESTANDAR`) en `stage.Cliente` y rechazó `ClienteRawId = 17` (`2026-12-01 08:00:00`, `BASICO`) en `stage.ClienteRechazado`.
+
+![Resolución de duplicados caso 1013](evidencias/02_silver_duplicado_1013.png)
+
+- **Limpieza y estandarización que evita cambios falsos (`1006`):** En el Lote 1 llegó con espacios laterales y combinación de mayúsculas/minúsculas (`[  Diego Castro  ]`, `[  DIEGO.CASTRO@CORREO.COM  ]`, `[  basico  ]`), quedando limpio en `stage.Cliente` (`[Diego Castro]`, `[diego.castro@correo.com]`, `[BASICO]`). En el Lote 2 llegó limpio y Gold no generó cambios ni versiones falsas.
+
+![Limpieza de espacios y formato caso 1006](evidencias/02_silver_limpieza_1006.png)
+
+- **Recuperación de registro corregido (`1010`):** Rechazado en el Lote 1 (`elena.silva-sin-arroba`) sin ensuciar Gold; aceptado en el Lote 2 al llegar corregido (`elena.silva@correo.com`).
 
 ---
 
