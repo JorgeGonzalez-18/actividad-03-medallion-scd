@@ -57,8 +57,8 @@ Un registro por archivo procesado. Un reproceso del mismo archivo crea un lote n
 **Estados:**
 
 ```text
-INICIADO ─► BRONZE_OK ─► STAGE_OK ─► GOLD_OK ─► COMPLETADO
-    └───────────┴────────────┴──────────┴──────► ERROR
+INICIADO ─► BRONZE_OK ─► STAGE_OK ─► COMPLETADO
+    └───────────┴────────────┴──────────► ERROR
 ```
 
 | Estado | Lo asigna |
@@ -66,9 +66,9 @@ INICIADO ─► BRONZE_OK ─► STAGE_OK ─► GOLD_OK ─► COMPLETADO
 | `INICIADO` | `etl.usp_CargarArchivoBronze` al crear el lote |
 | `BRONZE_OK` | `etl.usp_CargarArchivoBronze` al terminar la copia a `bronze.ClienteRaw` |
 | `STAGE_OK` | `stage.usp_TransformarLote` |
-| `GOLD_OK` | Procedimientos de Gold |
+| `GOLD_OK` | Reservado: lo permite la tabla, pero ningún procedimiento lo usa. Los de Gold solo registran sus pasos en `etl.LogPaso`; el lote pasa de `STAGE_OK` a `COMPLETADO` |
 | `COMPLETADO` | `etl.usp_EjecutarLote` cuando todo terminó |
-| `ERROR` | `etl.usp_EjecutarLote` en su bloque `CATCH`, con el mensaje en `Observaciones` |
+| `ERROR` | `etl.usp_EjecutarLote` en su bloque `CATCH` (y `etl.usp_CargarArchivoBronze` si falla la ingesta), con el mensaje en `Observaciones` |
 
 ### `etl.LogPaso`
 

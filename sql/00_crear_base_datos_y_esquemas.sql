@@ -41,7 +41,8 @@ GO
    etl.LoteCarga
    Un lote por cada archivo recibido (también por cada reproceso).
    Estados posibles a lo largo del flujo:
-     INICIADO -> BRONZE_OK -> STAGE_OK -> GOLD_OK -> COMPLETADO
+     INICIADO -> BRONZE_OK -> STAGE_OK -> COMPLETADO
+     (GOLD_OK queda reservado; ningún procedimiento lo asigna)
      ERROR (en cualquier punto, con el mensaje en Observaciones)
    --------------------------------------------------------------------- */
 IF OBJECT_ID(N'etl.LoteCarga', N'U') IS NULL
