@@ -405,3 +405,84 @@ LEFT JOIN stage.ClienteRechazado AS sr ON sr.ClienteRawId = raw.ClienteRawId
 WHERE   LTRIM(RTRIM(raw.id_cliente)) = N'1010'
 ORDER BY raw.LoteCargaId;
 GO
+/* =====================================================================
+   SECCIÓN 3 - VERIFICACIÓN GOLD: SCD0, SCD1 Y SCD2
+   Jorge Integrante 4
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   3.1 SCD0: Alertas registradas y verificación de que 1005 NO cambió
+       su FechaRegistro original en gold.DimCliente
+   --------------------------------------------------------------------- */
+SELECT  a.AlertaId,
+        a.LoteCargaId,
+        a.IdCliente,
+        a.FechaRegistroGuardada,
+        a.FechaRegistroRecibida,
+        d.FechaRegistro AS FechaActualEnDimCliente,
+        a.FechaDeteccion,
+        a.Observacion
+FROM    etl.AlertaSCD0  AS a
+JOIN    gold.DimCliente AS d ON d.IdCliente = a.IdCliente
+ORDER BY a.AlertaId;
+
+/* ---------------------------------------------------------------------
+   3.2 SCD1: Sobrescritura de correo en cliente 1001 y estado actual de
+       los clientes clave (1001, 1002, 1004, 1005, 1006, 1010)
+   --------------------------------------------------------------------- */
+SELECT  ClienteSK,
+        IdCliente,
+        Nombre,
+        Correo,
+        Segmento,
+        FechaRegistro,
+        FechaUltimaActualizacion,
+        LoteCargaUltimaActId
+FROM    gold.DimCliente
+WHERE   IdCliente IN (1001, 1002, 1004, 1005, 1006, 1010)
+ORDER BY IdCliente;
+
+/* ---------------------------------------------------------------------
+   3.3 SCD2: Historial de versiones de segmento (casos 1002 y 1004)
+   --------------------------------------------------------------------- */
+SELECT  ClienteSCD2SK,
+        IdCliente,
+        Nombre,
+        Segmento,
+        FechaInicio,
+        FechaFin,
+        EsActual,
+        LoteCargaId
+FROM    gold.DimClienteSCD2
+WHERE   IdCliente IN (1002, 1004)
+ORDER BY IdCliente, FechaInicio;
+
+/* ---------------------------------------------------------------------
+   3.4 Integridad SCD2 (A): Ningún cliente debe tener más de un EsActual = 1
+       (Debe devolver 0 filas)
+   --------------------------------------------------------------------- */
+SELECT  IdCliente,
+        COUNT(*) AS FilasActivas
+FROM    gold.DimClienteSCD2
+WHERE   EsActual = 1
+GROUP BY IdCliente
+HAVING  COUNT(*) <> 1;
+
+/* ---------------------------------------------------------------------
+   3.5 Integridad SCD2 (B): Sin vigencias solapadas por cliente
+       (Debe devolver 0 filas)
+   --------------------------------------------------------------------- */
+SELECT  a.IdCliente,
+        a.ClienteSCD2SK AS VersionA,
+        a.FechaInicio   AS InicioA,
+        a.FechaFin      AS FinA,
+        b.ClienteSCD2SK AS VersionB,
+        b.FechaInicio   AS InicioB,
+        b.FechaFin      AS FinB
+FROM    gold.DimClienteSCD2 AS a
+JOIN    gold.DimClienteSCD2 AS b
+        ON  a.IdCliente     = b.IdCliente
+        AND a.ClienteSCD2SK < b.ClienteSCD2SK
+        AND a.FechaInicio   < b.FechaFin
+        AND b.FechaInicio   < a.FechaFin;
+GO
