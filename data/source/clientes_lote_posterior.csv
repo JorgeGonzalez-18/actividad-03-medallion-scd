@@ -1,0 +1,15 @@
+id_cliente,nombre,correo,ciudad,segmento,fecha_registro,fecha_actualizacion
+1001,Ana Perez,ana.perez.nueva@correo.com,Guatemala,BASICO,2026-01-10,2026-12-01 09:00:00
+1002,Luis Gomez,luis.gomez@correo.com,Antigua,PREMIUM,2026-02-15,2026-12-01 09:05:00
+1003,Maria Lopez,maria.lopez@correo.com,Escuintla,PREMIUM,2026-03-20,2026-12-01 09:10:00
+1004,Carlos Ruiz,carlos.ruiz@correo.com,Coban,CORPORATIVO,2026-04-05,2026-12-01 09:15:00
+1005,Sofia Morales,sofia.morales@correo.com,Mixco,BASICO,2025-05-12,2026-12-01 09:20:00
+1006,Diego Castro,diego.castro@correo.com,Villa Nueva,BASICO,2026-06-18,2026-12-01 09:25:00
+1010,Elena Silva,elena.silva@correo.com,Escuintla,BASICO,2026-07-01,2026-12-01 09:30:00
+1011,Pedro Ramirez,pedro.ramirez@correo.com,Guatemala,ESTANDAR,2026-12-01,2026-12-01 09:35:00
+1012,Lucia Mendez,lucia.mendez@correo.com,Antigua,PREMIUM,2026-12-01,2026-12-01 09:40:00
+1013,Jorge Ortiz,jorge.ortiz@correo.com,Mixco,BASICO,2026-12-01,2026-12-01 08:00:00
+1013,Jorge Ortiz,jorge.ortiz@correo.com,Mixco,ESTANDAR,2026-12-01,2026-12-01 10:30:00
+ABC,Cliente Malo,malo@correo.com,Guatemala,BASICO,2026-12-01,2026-12-01 09:45:00
+1014,Raul Diaz,raul.diaz@correo.com,Guatemala,BASICO,2026-02-30,2026-12-01 09:50:00
+1015,,sin.nombre@correo.com,Guatemala,BASICO,2026-12-01,2026-12-01 09:55:00
