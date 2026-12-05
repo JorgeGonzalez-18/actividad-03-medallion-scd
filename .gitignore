@@ -1,0 +1,18 @@
+# Archivos de SQL Server / SSMS
+*.bak
+*.mdf
+*.ldf
+*.ssmssqlproj
+*.suo
+*.user
+
+# Sistema operativo y editores
+Thumbs.db
+.DS_Store
+desktop.ini
+.vscode/
+.idea/
+
+# Temporales
+*.tmp
+~$*
