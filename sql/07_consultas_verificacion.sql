@@ -261,6 +261,66 @@ ORDER BY LTRIM(RTRIM(id_cliente)), LoteCargaId, ClienteRawId;
 SELECT  N'bronze.ClienteLanding' AS Tabla, COUNT(*) AS TotalFilas FROM bronze.ClienteLanding
 UNION ALL
 SELECT  N'bronze.ClienteRaw'     AS Tabla, COUNT(*) AS TotalFilas FROM bronze.ClienteRaw;
+
+/* =====================================================================
+   SECCIÓN 4 - VERIFICACIÓN SCD3, SCD4 Y SCD6
+   Responsable: Integrante 5
+   ===================================================================== */
+
+-- 4.1 SCD3: ciudad actual/anterior del cliente 1003
+SELECT  IdCliente, CiudadAnterior, CiudadActual, FechaCambioCiudad
+FROM    gold.DimCliente
+WHERE   IdCliente = 1003;
+
+-- 4.2 SCD4: historial completo de altas y cambios de un cliente
+SELECT  HistClienteSCD4Id, IdCliente, TipoCambio, AtributosModificados,
+        ValorAnterior, ValorNuevo, FechaCambio, LoteCargaId
+FROM    gold.HistClienteSCD4
+WHERE   IdCliente IN (1004, 1011)
+ORDER BY IdCliente, FechaCambio;
+
+-- 4.3 SCD6: dimensión híbrida del cliente 1004 (historial de segmento + atributos actuales)
+SELECT  IdCliente, SegmentoHistorico, SegmentoActual, CiudadActual, CiudadAnterior,
+        FechaInicio, FechaFin, EsActual
+FROM    gold.DimClienteSCD6
+WHERE   IdCliente = 1004
+ORDER BY FechaInicio;
+
+/* =====================================================================
+   SECCIÓN 5 - INTEGRIDAD ENTRE CAPAS Y REPROCESO
+   Responsable: Integrante 5
+   ===================================================================== */
+
+-- 5.1 Conteos por tabla Gold (compara antes/después de reprocesar el lote posterior)
+SELECT 'DimCliente'       AS Tabla, COUNT(*) AS Filas FROM gold.DimCliente
+UNION ALL
+SELECT 'DimClienteSCD2',  COUNT(*) FROM gold.DimClienteSCD2
+UNION ALL
+SELECT 'HistClienteSCD4', COUNT(*) FROM gold.HistClienteSCD4
+UNION ALL
+SELECT 'DimClienteSCD6',  COUNT(*) FROM gold.DimClienteSCD6
+UNION ALL
+SELECT 'AlertaSCD0',      COUNT(*) FROM etl.AlertaSCD0;
+
+-- 5.2 Integridad: un solo EsActual = 1 por cliente en SCD2 y SCD6
+SELECT 'SCD2' AS Dimension, IdCliente, COUNT(*) AS FilasActivas
+FROM   gold.DimClienteSCD2
+WHERE  EsActual = 1
+GROUP BY IdCliente
+HAVING COUNT(*) <> 1
+
+UNION ALL
+
+SELECT 'SCD6', IdCliente, COUNT(*)
+FROM   gold.DimClienteSCD6
+WHERE  EsActual = 1
+GROUP BY IdCliente
+HAVING COUNT(*) <> 1;
+-- (sin filas = correcto; cualquier fila aquí indica un cliente con más de una versión activa)
+
+-- 5.3 Prueba de reproceso: correr otra vez el lote posterior y repetir 5.1
+-- EXEC etl.usp_EjecutarLote @RutaArchivo = N'C:\actividad-03-medallion-scd\data\source\clientes_lote_posterior.csv';
+-- Los conteos de 5.1 deben quedar IGUALES que antes de este EXEC.
 GO
 
 /* =====================================================================
