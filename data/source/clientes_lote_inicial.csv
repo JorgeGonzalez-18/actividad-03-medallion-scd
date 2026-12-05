@@ -1,0 +1,8 @@
+id_cliente,nombre,correo,ciudad,segmento,fecha_registro,fecha_actualizacion
+1001,Ana Perez,ana.perez@correo.com,Guatemala,BASICO,2026-01-10,2026-11-01 08:00:00
+1002,Luis Gomez,luis.gomez@correo.com,Antigua,ESTANDAR,2026-02-15,2026-11-01 08:05:00
+1003,Maria Lopez,maria.lopez@correo.com,Quetzaltenango,PREMIUM,2026-03-20,2026-11-01 08:10:00
+1004,Carlos Ruiz,carlos.ruiz@correo.com,Guatemala,ESTANDAR,2026-04-05,2026-11-01 08:15:00
+1005,Sofia Morales,sofia.morales@correo.com,Mixco,BASICO,2026-05-12,2026-11-01 08:20:00
+1006,  Diego Castro  ,  DIEGO.CASTRO@CORREO.COM  ,  Villa Nueva  ,  basico  ,2026-06-18,2026-11-01 08:25:00
+1010,Elena Silva,elena.silva-sin-arroba,Escuintla,BASICO,2026-07-01,2026-11-01 08:30:00
