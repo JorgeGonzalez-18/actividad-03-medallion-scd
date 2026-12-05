@@ -61,3 +61,55 @@ BEGIN
     );
 END
 GO
+
+-- ============================================================================
+-- Parte 2 Integrante 5: gold.HistClienteSCD4, gold.DimClienteSCD6
+-- ============================================================================
+
+-- 4. Historial separado de cambios (ALTA / CAMBIO) para la demostración SCD4
+IF OBJECT_ID('gold.HistClienteSCD4', 'U') IS NULL
+BEGIN
+    CREATE TABLE gold.HistClienteSCD4 (
+        HistClienteSCD4Id    BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_HistClienteSCD4 PRIMARY KEY,
+        ClienteSK            INT               NOT NULL,
+        IdCliente            INT               NOT NULL,
+        TipoCambio           VARCHAR(10)       NOT NULL,
+        AtributosModificados NVARCHAR(200)     NULL,
+        ValorAnterior        NVARCHAR(400)     NULL,
+        ValorNuevo           NVARCHAR(400)     NOT NULL,
+        FechaCambio          DATETIME2(0)      NOT NULL,
+        LoteCargaId          INT               NOT NULL,
+
+        CONSTRAINT CK_HistClienteSCD4_TipoCambio CHECK (TipoCambio IN ('ALTA', 'CAMBIO')),
+        CONSTRAINT FK_HistClienteSCD4_LoteCarga
+            FOREIGN KEY (LoteCargaId) REFERENCES etl.LoteCarga (LoteCargaId)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_HistClienteSCD4_IdCliente
+        ON gold.HistClienteSCD4 (IdCliente, FechaCambio);
+END
+GO
+
+-- 5. Dimensión híbrida SCD6: historial por Segmento + CiudadActual/Anterior sobrescritos en todas las filas
+IF OBJECT_ID('gold.DimClienteSCD6', 'U') IS NULL
+BEGIN
+    CREATE TABLE gold.DimClienteSCD6 (
+        ClienteSCD6SK      INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_DimClienteSCD6 PRIMARY KEY,
+        ClienteSK          INT               NOT NULL,
+        IdCliente          INT               NOT NULL,
+        SegmentoHistorico  NVARCHAR(30)      NOT NULL,
+        SegmentoActual     NVARCHAR(30)      NOT NULL,
+        CiudadActual       NVARCHAR(100)     NULL,
+        CiudadAnterior     NVARCHAR(100)     NULL,
+        FechaInicio        DATETIME2(0)      NOT NULL,
+        FechaFin           DATETIME2(0)      NOT NULL CONSTRAINT DF_DimClienteSCD6_FechaFin DEFAULT ('9999-12-31 00:00:00'),
+        EsActual           BIT               NOT NULL CONSTRAINT DF_DimClienteSCD6_EsActual DEFAULT (1),
+        LoteCargaId        INT               NOT NULL
+    );
+
+    -- Garantiza una sola fila activa (EsActual = 1) por cliente, igual que DimClienteSCD2
+    CREATE UNIQUE INDEX UX_DimClienteSCD6_Actual
+        ON gold.DimClienteSCD6 (IdCliente)
+        WHERE EsActual = 1;
+END
+GO
