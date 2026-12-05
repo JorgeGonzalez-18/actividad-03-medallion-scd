@@ -262,3 +262,146 @@ SELECT  N'bronze.ClienteLanding' AS Tabla, COUNT(*) AS TotalFilas FROM bronze.Cl
 UNION ALL
 SELECT  N'bronze.ClienteRaw'     AS Tabla, COUNT(*) AS TotalFilas FROM bronze.ClienteRaw;
 GO
+
+/* =====================================================================
+   SECCIÓN 2 - VERIFICACIÓN SILVER Y RECHAZADOS
+   Responsable: Integrante 3 (Silver - Calidad de datos)
+
+   Verifica el cuadre físico Bronze = Stage + Rechazados en tablas,
+   los motivos de rechazo, la deduplicación por FechaActualizacion DESC
+   (caso 1013), la limpieza de texto (caso 1006) y la recuperación de
+   registros corregidos en lotes posteriores (caso 1010).
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   2.1 Cuadre físico real entre tablas: Bronze = Stage + Rechazados
+   --------------------------------------------------------------------- */
+;WITH ConteoBronze AS
+(
+    SELECT LoteCargaId, COUNT(*) AS RealBronze
+    FROM bronze.ClienteRaw
+    GROUP BY LoteCargaId
+),
+ConteoStage AS
+(
+    SELECT LoteCargaId, COUNT(*) AS RealStage
+    FROM stage.Cliente
+    GROUP BY LoteCargaId
+),
+ConteoRechazos AS
+(
+    SELECT LoteCargaId, COUNT(*) AS RealRechazados
+    FROM stage.ClienteRechazado
+    GROUP BY LoteCargaId
+)
+SELECT  l.LoteCargaId,
+        l.NombreArchivo,
+        l.Estado,
+        ISNULL(b.RealBronze, 0)                                     AS RealBronze,
+        ISNULL(s.RealStage, 0)                                      AS RealStage,
+        ISNULL(r.RealRechazados, 0)                                 AS RealRechazados,
+        CASE
+            WHEN ISNULL(b.RealBronze, 0) = ISNULL(s.RealStage, 0) + ISNULL(r.RealRechazados, 0)
+                 AND ISNULL(b.RealBronze, 0) = ISNULL(l.FilasBronze, 0)
+            THEN 'CUADRA'
+            ELSE 'NO CUADRA'
+        END                                                         AS VerificacionTablas
+FROM    etl.LoteCarga      AS l
+LEFT JOIN ConteoBronze     AS b ON b.LoteCargaId = l.LoteCargaId
+LEFT JOIN ConteoStage      AS s ON s.LoteCargaId = l.LoteCargaId
+LEFT JOIN ConteoRechazos   AS r ON r.LoteCargaId = l.LoteCargaId
+ORDER BY l.LoteCargaId;
+
+/* ---------------------------------------------------------------------
+   2.2 Detalle completo de registros rechazados y su motivo
+   Casos esperados: 1010 (lote 1); ABC, 1014, 1015 y duplicado 1013 (lote 2)
+   --------------------------------------------------------------------- */
+SELECT  r.LoteCargaId,
+        l.NombreArchivo,
+        r.ClienteRechazadoId,
+        r.ClienteRawId,
+        r.id_cliente,
+        r.nombre,
+        r.correo,
+        r.ciudad,
+        r.segmento,
+        r.fecha_registro,
+        r.fecha_actualizacion,
+        r.MotivoRechazo,
+        r.FechaRechazo
+FROM    stage.ClienteRechazado AS r
+JOIN    etl.LoteCarga          AS l ON l.LoteCargaId = r.LoteCargaId
+ORDER BY r.LoteCargaId, r.ClienteRechazadoId;
+
+/* ---------------------------------------------------------------------
+   2.3 Resumen de rechazos agrupado por lote y motivo
+   --------------------------------------------------------------------- */
+SELECT  r.LoteCargaId,
+        l.NombreArchivo,
+        r.MotivoRechazo,
+        COUNT(*) AS TotalFilas
+FROM    stage.ClienteRechazado AS r
+JOIN    etl.LoteCarga          AS l ON l.LoteCargaId = r.LoteCargaId
+GROUP BY r.LoteCargaId, l.NombreArchivo, r.MotivoRechazo
+ORDER BY r.LoteCargaId, TotalFilas DESC;
+
+/* ---------------------------------------------------------------------
+   2.4 Caso 1013: resolución de duplicados en el mismo archivo
+   Demuestra que permanece 10:30:00 (ESTANDAR) en stage.Cliente y se
+   rechaza 08:00:00 (BASICO) en stage.ClienteRechazado
+   --------------------------------------------------------------------- */
+SELECT  raw.LoteCargaId,
+        raw.ClienteRawId,
+        raw.id_cliente,
+        raw.segmento            AS SegmentoBronze,
+        raw.fecha_actualizacion AS FechaActBronze,
+        CASE
+            WHEN sc.ClienteRawId IS NOT NULL THEN N'ACEPTADO EN stage.Cliente'
+            WHEN sr.ClienteRawId IS NOT NULL THEN N'RECHAZADO EN stage.ClienteRechazado'
+            ELSE N'PENDIENTE'
+        END                     AS DestinoSilver,
+        COALESCE(sr.MotivoRechazo, N'(registro más reciente conservado)') AS Detalle
+FROM    bronze.ClienteRaw          AS raw
+LEFT JOIN stage.Cliente            AS sc  ON sc.ClienteRawId = raw.ClienteRawId
+LEFT JOIN stage.ClienteRechazado   AS sr  ON sr.ClienteRawId = raw.ClienteRawId
+WHERE   LTRIM(RTRIM(raw.id_cliente)) = N'1013'
+ORDER BY raw.LoteCargaId, raw.fecha_actualizacion DESC;
+
+/* ---------------------------------------------------------------------
+   2.5 Caso 1006: limpieza de espacios y mayúsculas/minúsculas
+   Los corchetes [...] permiten ver los espacios crudos en Bronze frente
+   a los valores normalizados en Silver que evitan cambios falsos en Gold
+   --------------------------------------------------------------------- */
+SELECT  raw.LoteCargaId,
+        sc.IdCliente,
+        CONCAT(N'[', raw.nombre, N']')   AS NombreBronze,
+        CONCAT(N'[', sc.Nombre, N']')    AS NombreStage,
+        CONCAT(N'[', raw.correo, N']')   AS CorreoBronze,
+        CONCAT(N'[', sc.Correo, N']')    AS CorreoStage,
+        CONCAT(N'[', raw.ciudad, N']')   AS CiudadBronze,
+        CONCAT(N'[', sc.Ciudad, N']')    AS CiudadStage,
+        CONCAT(N'[', raw.segmento, N']') AS SegmentoBronze,
+        CONCAT(N'[', sc.Segmento, N']')  AS SegmentoStage
+FROM    bronze.ClienteRaw AS raw
+JOIN    stage.Cliente     AS sc ON sc.ClienteRawId = raw.ClienteRawId
+WHERE   sc.IdCliente = 1006
+ORDER BY raw.LoteCargaId;
+
+/* ---------------------------------------------------------------------
+   2.6 Caso 1010: rechazado en carga inicial y dado de alta al corregirse
+   --------------------------------------------------------------------- */
+SELECT  raw.LoteCargaId,
+        raw.ArchivoOrigen,
+        raw.id_cliente,
+        raw.correo                                                        AS CorreoRecibido,
+        CASE
+            WHEN sc.ClienteRawId IS NOT NULL THEN N'VÁLIDO (stage.Cliente)'
+            WHEN sr.ClienteRawId IS NOT NULL THEN N'RECHAZADO (stage.ClienteRechazado)'
+        END                                                               AS ResultadoSilver,
+        COALESCE(sr.MotivoRechazo, N'Sin errores; disponible para Gold')  AS Observacion
+FROM    bronze.ClienteRaw        AS raw
+LEFT JOIN stage.Cliente          AS sc ON sc.ClienteRawId = raw.ClienteRawId
+LEFT JOIN stage.ClienteRechazado AS sr ON sr.ClienteRawId = raw.ClienteRawId
+WHERE   LTRIM(RTRIM(raw.id_cliente)) = N'1010'
+ORDER BY raw.LoteCargaId;
+GO

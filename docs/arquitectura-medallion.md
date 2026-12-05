@@ -111,3 +111,47 @@ Nombres acordados por el equipo. Si alguien los cambia, avisa al grupo.
 | `gold.usp_AplicarSCD3_SCD4_SCD6` | `@LoteCargaId` | Integrante 5 |
 
 Columnas de `stage.Cliente` que Gold puede usar: `LoteCargaId`, `IdCliente INT`, `Nombre`, `Correo`, `Ciudad`, `Segmento`, `FechaRegistro DATE`, `FechaActualizacion DATETIME2(0)`, `ClienteRawId`.
+
+## Reglas de calidad y validación en Silver (`stage`)
+
+El procedimiento `stage.usp_TransformarLote` (`sql/03_transformar_y_validar_stage.sql`) procesa todas las filas de `bronze.ClienteRaw` correspondientes a `@LoteCargaId` en cuatro etapas antes de entregarlas a Gold:
+
+### 1. Limpieza y tipado seguro
+
+1. **Recorte y vacíos:** Se aplica `TRIM` sobre todas las columnas eliminando espacios, tabulaciones (`CHAR(9)`), saltos de línea (`CHAR(10)`, `CHAR(13)`) y espacios de no separación (`CHAR(160)`), convirtiendo cadenas vacías en `NULL` con `NULLIF(..., N'')`. Esto evita detectar cambios falsos en Gold por diferencias de formato (por ejemplo, el cliente `1006`).
+2. **Estandarización de texto:** `correo` se convierte a minúsculas (`LOWER`) y `segmento` a mayúsculas (`UPPER`).
+3. **Conversión tolerante a fallos:** Se usa `TRY_CONVERT` (nunca `CONVERT`) hacia `INT` (`id_cliente`), `DATE` (`fecha_registro`) y `DATETIME2(0)` (`fecha_actualizacion`). Si un valor es inválido, `TRY_CONVERT` devuelve `NULL` y permite registrar el rechazo sin abortar el lote completo.
+
+### 2. Reglas de validación por atributo
+
+Si un registro incumple más de una regla, todos los motivos se concatenan en `stage.ClienteRechazado.MotivoRechazo` usando `CONCAT_WS(N'; ', ...)`, conservando además los valores crudos originales y el `ClienteRawId` para trazabilidad hacia Bronze:
+
+| Campo | Regla aplicada | Motivo registrado en `stage.ClienteRechazado` | Caso de prueba |
+|---|---|---|---|
+| `id_cliente` | Obligatorio, solo dígitos y entero `> 0` (`TRY_CONVERT(INT, ...)`) | `id_cliente requerido` / `id_cliente debe ser un entero positivo` | `ABC` (lote posterior) |
+| `nombre` | Obligatorio y longitud `<= 150` | `nombre requerido` / `nombre excede 150 caracteres` | `1015` (lote posterior) |
+| `correo` | Obligatorio, longitud `<= 150`, sin espacios internos, un solo `@` y patrón `_%@_%._%` | `correo requerido` / `correo excede 150 caracteres` / `correo con formato inválido` | `1010` (lote inicial, corregido en el posterior) |
+| `ciudad` | Obligatoria y longitud `<= 100` | `ciudad requerida` / `ciudad excede 100 caracteres` | — |
+| `segmento` | Obligatorio y dentro del catálogo `BASICO`, `ESTANDAR`, `PREMIUM`, `CORPORATIVO` | `segmento requerido` / `segmento inválido (permitidos: BASICO, ESTANDAR, PREMIUM, CORPORATIVO)` | `1006` llega `'  basico  '` y se normaliza a `'BASICO'` |
+| `fecha_registro` | Obligatoria y fecha calendario válida (`TRY_CONVERT(DATE, ...)`) | `fecha_registro requerida` / `fecha_registro inválida` | `1014` con `2026-02-30` |
+| `fecha_actualizacion` | Obligatoria, `DATETIME2(0)` válido y `>= fecha_registro` | `fecha_actualizacion requerida` / `fecha_actualizacion inválida` / `fecha_actualizacion es anterior a fecha_registro` | — |
+
+### 3. Deduplicación en el lote
+
+Sobre los registros que aprueban todas las validaciones anteriores se calcula:
+
+```sql
+ROW_NUMBER() OVER (
+    PARTITION BY IdClienteTipado
+    ORDER BY FechaActualizacionTipada DESC, ClienteRawId DESC
+)
+```
+
+- La fila con posición `1` (la actualización más reciente del cliente en el archivo) se inserta en `stage.Cliente`.
+- Las filas con posición `> 1` se desvían a `stage.ClienteRechazado` con el motivo `id_cliente duplicado en el mismo lote; se conserva el registro más reciente` (caso `1013` en el lote posterior: permanece `10:30:00` `ESTANDAR` y se rechaza `08:00:00` `BASICO`).
+
+### 4. Cuadre e idempotencia por lote
+
+- **Reproceso:** Al iniciar, `stage.usp_TransformarLote` borra únicamente las filas previas de `@LoteCargaId` en `stage.Cliente` y `stage.ClienteRechazado` sin tocar otros lotes.
+- **Invariante de control:** Antes de confirmar la transacción y marcar el lote en `STAGE_OK`, se verifica obligatoriamente que `FilasBronze = FilasStage + FilasRechazadas` y se dejan los conteos en `etl.LoteCarga` y `etl.LogPaso`.
+
