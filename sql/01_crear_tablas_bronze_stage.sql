@@ -3,7 +3,7 @@ GO
 
 /* ============================================================================
    01_crear_tablas_bronze_stage.sql
-   Responsable: Integrante 2 (Bronze)
+   Responsable: Douglas (Bronze)
    Propósito:
      - Crear tablas de ingesta cruda en el esquema bronze (Landing y Raw).
      - Crear tablas de salida depurada y rechazos en el esquema stage (Silver).
